@@ -1,0 +1,52 @@
+services:
+  nexterm:
+    image: germannewsmaker/nexterm:latest
+    container_name: nexterm
+    restart: unless-stopped
+    # Guacamole (guacd) is memory hungry for video encoding. 
+    # The default 64mb is often too small for high-res VNC, causing "frozen" streams.
+    shm_size: "2gb"
+    environment:
+      - SERVER_PORT=6989
+      - NODE_ENV=production
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY}
+    volumes:
+      - /mnt/storage/nexterm/data:/app/data
+    networks:
+      - traefik
+    labels:
+      - "traefik.enable=true"
+      
+      # --- MIDDLEWARE 1: WEBSOCKET FIX (Disable Buffering) ---
+      - "traefik.http.middlewares.nexterm-sockets.buffering.maxRequestBodyBytes=0"
+      - "traefik.http.middlewares.nexterm-sockets.buffering.maxResponseBodyBytes=0"
+      - "traefik.http.middlewares.nexterm-sockets.buffering.memRequestBodyBytes=0"
+      - "traefik.http.middlewares.nexterm-sockets.buffering.memResponseBodyBytes=0"
+      - "traefik.http.middlewares.nexterm-sockets.buffering.retryExpression=IsNetworkError() && Attempts() <= 2"
+
+      # --- MIDDLEWARE 2: HEADERS FIX (Secure Protocol) ---
+      # Forces the backend to recognize the connection as HTTPS/Secure.
+      # This prevents WebSocket handshake mismatches that cause 'clean disconnects'.
+      - "traefik.http.middlewares.nexterm-headers.headers.customrequestheaders.X-Forwarded-Proto=https"
+
+      # --- ROUTERS ---
+      # Internal domain router
+      - "traefik.http.routers.nexterm.rule=Host(`nexterm.lab.sellingtron.com`)"
+      - "traefik.http.routers.nexterm.entrypoints=websecure"
+      - "traefik.http.routers.nexterm.tls.certresolver=letsencrypt"
+      # Apply BOTH middlewares (comma-separated)
+      - "traefik.http.routers.nexterm.middlewares=nexterm-sockets,nexterm-headers"
+
+      # External domain router
+      - "traefik.http.routers.nexterm-external.rule=Host(`nexterm.sellingtron.com`)"
+      - "traefik.http.routers.nexterm-external.entrypoints=websecure"
+      - "traefik.http.routers.nexterm-external.tls.certresolver=letsencrypt"
+      # Apply BOTH middlewares
+      - "traefik.http.routers.nexterm-external.middlewares=nexterm-sockets,nexterm-headers"
+
+      # Service definition
+      - "traefik.http.services.nexterm.loadbalancer.server.port=6989"
+
+networks:
+  traefik:
+    external: true
