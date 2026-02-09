@@ -15,7 +15,7 @@ job "nexterm" {
       driver = "docker"
 
       config {
-        image = "germannewsmaker/nexterm:latest"
+        image = "germannewsmaker/nexterm@sha256:964ee298f99d5c50b5abd4ee8e7b2ccc986db11db131f5be533828e75e2aff80"
         ports = ["http"]
         volumes = [
           "/mnt/storage/nexterm/data:/app/data"
